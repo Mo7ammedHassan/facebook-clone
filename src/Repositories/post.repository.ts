@@ -24,6 +24,16 @@ interface CreatePostDTO {
   }[];
 }
 
+interface UpdatePostDTO {
+  content?: string;
+  imageIds?: number[];
+  newImages?: {
+    publicId: string;
+    fileName: string;
+    filePath: string;
+  }[];
+}
+
 export class PostRepository {
   async create(data: CreatePostDTO) {
     // 1. بناء كائن البيانات الأساسي للبوست
@@ -94,7 +104,7 @@ export class PostRepository {
       ...(data.cursor
         ? {
             skip: 1, // بتتخطى البوست اللي هو الـ cursor نفسه عشان ما يتكررش
-           cursor: {
+            cursor: {
               id: data.cursor,
             },
           }
@@ -143,10 +153,9 @@ export class PostRepository {
         },
       },
     });
-    
   }
 
-  async postById(data: { postId: number }) {
+  async postDetailsById(data: { postId: number }) {
     return await prisma.post.findUnique({
       where: {
         id: data.postId,
@@ -173,43 +182,171 @@ export class PostRepository {
       },
     });
   }
-  
-  async findPostAccessData(postId: number) {
-  return await prisma.post.findUnique({
-    where: {
-      id: postId,
-    },
-    select: {
-      id: true,
-      userId: true,
-      isPrivate: true,
-      author: {
-        select: {
-          id: true,
-          isPrivate: true,
-        },
-      },
-      group: {
-        select: {
-          id: true,
-          isPrivate: true,
-        },
-      },
-      parentPostId: true,
-    },
-  });
-}
 
-async softDelete(postId: number) {
-  return await prisma.post.update({
-    where: {
-      id: postId,
-    },
-    data: {
-      deletedAt: new Date(),
-    },
-  });
-}
+  async postById(data: { postId: number }) {
+    return await prisma.post.findUnique({
+      where: {
+        id: data.postId,
+      },
+      include: {}
+    });
+  }
+
+  async findPostAccessData(postId: number) {
+    return await prisma.post.findUnique({
+      where: {
+        id: postId,
+      },
+      select: {
+        id: true,
+        userId: true,
+        isPrivate: true,
+        author: {
+          select: {
+            id: true,
+            isPrivate: true,
+          },
+        },
+        group: {
+          select: {
+            id: true,
+            isPrivate: true,
+          },
+        },
+        parentPostId: true,
+      },
+    });
+  }
+
+  async updateContent(postId: number, content:string) {
+    return await prisma.post.update({
+      where: {
+        id: postId,
+      },
+      data: {
+        content: content,
+      },
+    });
+  }
+
+  async update(postId: number, data: UpdatePostDTO) {
+    return await prisma.$transaction(async (transaction) => {
+      let deletedImagePaths: string[] = [];
+      const postImages = await transaction.postImage.findMany({
+        where: { postId },
+        orderBy: {
+          image: {
+            orderIndex: "asc",
+          },
+        },
+        include: { image: true },
+      });
+
+      const retainedImageIds = data.imageIds ?? postImages.map(({ imageId }) => imageId);
+      const removedImageIds = postImages
+        .filter(({ imageId }) => !retainedImageIds.includes(imageId))
+        .map(({ imageId }) => imageId);
+
+      if (data.imageIds !== undefined) {
+        await transaction.postImage.deleteMany({
+          where: {
+            postId,
+            imageId: { in: removedImageIds },
+          },
+        });
+
+      }
+
+      if (data.imageIds !== undefined || data.newImages?.length) {
+        await Promise.all(
+          retainedImageIds.map((imageId, orderIndex) =>
+            transaction.image.updateMany({
+              where: {
+                id: imageId,
+                post: { some: { postId } },
+              },
+              data: { orderIndex },
+            }),
+          ),
+        );
+      }
+
+      if (data.newImages && data.newImages.length > 0) {
+        await Promise.all(
+          data.newImages.map((image, index) =>
+            transaction.postImage.create({
+              data: {
+                post: {
+                  connect: { id: postId },
+                },
+                image: {
+                  create: {
+                    publicId: image.publicId,
+                    fileName: image.fileName,
+                    filePath: image.filePath,
+                    orderIndex: retainedImageIds.length + index,
+                  },
+                },
+              },
+            }),
+          ),
+        );
+      }
+
+      if (removedImageIds.length > 0) {
+        const unusedImages = await transaction.image.findMany({
+          where: {
+            id: { in: removedImageIds },
+            post: { none: {} },
+            user: null,
+            coverGroup: null,
+            imageInComment: { none: {} },
+          },
+          select: { id: true, filePath: true },
+        });
+
+        if (unusedImages.length > 0) {
+          deletedImagePaths = unusedImages.map((image) => image.filePath);
+          await transaction.image.deleteMany({
+            where: { id: { in: unusedImages.map((image) => image.id) } },
+          });
+        }
+      }
+
+      if (data.content !== undefined) {
+        await transaction.post.update({
+          where: { id: postId },
+          data: { content: data.content },
+        });
+      }
+
+      const post = await transaction.post.findUnique({
+        where: { id: postId },
+        include: {
+          images: {
+            orderBy: {
+              image: {
+                orderIndex: "asc",
+              },
+            },
+            include: { image: true },
+          },
+        },
+      });
+
+      return { post, deletedImagePaths };
+    });
+  }
+  async softDelete(postId: number) {
+    return await prisma.post.update({
+      where: {
+        id: postId,
+      },
+      data: {
+        deletedAt: new Date(),
+      },
+    });
+  }
 }
 
 export default PostRepository;

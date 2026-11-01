@@ -12,11 +12,11 @@ const createPostController = catchError(
     const files = req.files as any;
     let images;
     if (files && files.length > 0) {
-      images = files.map((file: any) => ({
-        publicId: `local-${Date.now()}-${file.orderIndex}-${randomBytes(8).toString("hex")}`,
+      images = files.map((file: any, index:number) => ({
+        publicId: `local-${Date.now()}-${randomBytes(8).toString("hex")}`,
         fileName: file.originalname,
         filePath: file.path,
-        orderIndex: file.orderIndex,
+        orderIndex: index,
       }));
     }
     const postData: CreatePostDTO = {

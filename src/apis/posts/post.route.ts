@@ -6,6 +6,7 @@ import feedController from "./feed/controller";
 import createPostWithoutImageController from "./create post without image/controller";
 import getPostByIdController from "./get-post-by-Id/controller";
 import softDeletePostController from "./soft-delete/controller";
+import updatePostController from "./update-post/controller";
 
 const postRouter = Router();
 
@@ -19,7 +20,12 @@ postRouter.get("/feed", feedController);
 
 postRouter.get("/:postId", getPostByIdController);
 
+// { content?: string, imageIds?: number[], images?: File[] }
+postRouter.patch("/:postId", upload.array("images", 30), updatePostController);
+
 postRouter.delete("/:postId", softDeletePostController);
+
+postRouter.patch("/:postId", upload.array("images", 30), updatePostController);
 
 
 

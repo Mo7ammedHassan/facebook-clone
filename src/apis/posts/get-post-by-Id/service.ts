@@ -9,7 +9,7 @@ const groupRepo = new GroupRepository();
 //هل هو عند شخص عامل حسابه خاص
 //لو اه هل هما صحاب
 const getPostByIdService = async (currentUserId: number, postId: number) => {
-  const post = await postRepo.postById({ postId });
+  const post = await postRepo.postDetailsById({ postId });
 
   if (!post || post.deletedAt) {
     throw new AppError("Post not found or deleted", 404);
