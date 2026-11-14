@@ -1,12 +1,13 @@
-import prisma from "../../../config/prisma-client.config"; 
 
 const filterFeed = (posts: any[], currentUserId: number, myFriendIds: number[], myGroupIds: number[]) => {
    return posts.filter((post : any) => {
       // this post is not shared
-      if(post.type!=="shared"&&!post.parentPostId) 
+      if(post.type!=="shared"&&post.parentPostId===null) 
          return true;
 
-      const originalPost =post.parentPostId;
+      const originalPost =post.parentPost;
+      if(!originalPost || originalPost.deletedAt)
+         return false;
       // this post is shared by my friend from a private group and i am not a member in the group
       if(originalPost.groupId&&originalPost.group?.isPrivate){
          const amIMember = myGroupIds.includes(originalPost.groupId);
@@ -20,8 +21,8 @@ const filterFeed = (posts: any[], currentUserId: number, myFriendIds: number[], 
         if(!isOriginalAuthorMyFriend && !isMe){
            return false;
         }
-      return true;
       }
+      return true;
    });
 };
 

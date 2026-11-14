@@ -11,7 +11,7 @@ model User {
   id              Int       @id @default(autoincrement())
   publicId        String?   @unique // random string
   username        String?   @unique
-  name            String    
+  name            String
   email           String    @unique
   password        String
   isBlocked       Boolean   @default(false)
@@ -22,22 +22,22 @@ model User {
   updatedAt       DateTime  @updatedAt
   deletedAt       DateTime?
 
-  posts                 Post[]              @relation("CreatedPosts")
-  imageId               Int?                @unique
-  image                 Image?              @relation(fields: [imageId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  posts                 Post[]             @relation("CreatedPosts")
+  imageId               Int?               @unique
+  image                 Image?             @relation(fields: [imageId], references: [id], onDelete: SetNull, onUpdate: Cascade)
   groups                MembersOfGroup[]
   profile               Profile?
   reacts                React[]
   comments              Comment[]
-  friends               Friends[]           @relation("UserFriends")
-  friendedBy            Friends[]           @relation("UserFriendsOf")
+  friends               Friends[]          @relation("UserFriends")
+  friendedBy            Friends[]          @relation("UserFriendsOf")
   savedPosts            SavedPosts[]
   sessions              LoginSession[]
   requestsJoinToGroup   GroupJoinRequest[]
-  notificationsReceived Notifications[]     @relation("NotificationRecipient")
-  notificationsSent     Notifications[]     @relation("NotificationActor")
+  notificationsReceived Notifications[]    @relation("NotificationRecipient")
+  notificationsSent     Notifications[]    @relation("NotificationActor")
   verificationCode      VerificationCode[]
-  postsApproved         Post[]              @relation("PostApprover")
+  postsApproved         Post[]             @relation("PostApprover")
   actor                 GroupJoinRequest[] @relation("GroupJoinRequestActor")
 }
 
@@ -88,7 +88,7 @@ model Post {
   updatedAt    DateTime  @updatedAt
   isPrivate    Boolean   @default(false)
   deletedAt    DateTime?
-  type         String    @default("Normal") // Normal, Share
+  type         String    @default("normal") // Normal, Share
 
   userId Int
   author User @relation("CreatedPosts", fields: [userId], references: [id], onDelete: Cascade)
@@ -96,16 +96,21 @@ model Post {
   // العلاقة مع الجروب
   groupId      Int?
   group        Group?    @relation(fields: [groupId], references: [id], onDelete: SetNull)
-  status       String    @default("Approved")
+  status       String    @default("approved")
   approvedById Int?
   approvedBy   User?     @relation("PostApprover", fields: [approvedById], references: [id], onDelete: SetNull)
   approvedAt   DateTime?
 
   // مشاركة البوست (Share Post)
-  parentPostId  Int?
-  parentPost    Post?   @relation("RePostRelation", fields: [parentPostId], references: [id], onDelete: SetNull)
-  rePosts       Post[]  @relation("RePostRelation")
-  commentOnPost String? // رأيك عند مشاركة البوست
+  parentPostId Int?
+  parentPost   Post?  @relation("RePostRelation", fields: [parentPostId], references: [id], onDelete: SetNull)
+  rePosts      Post[] @relation("RePostRelation")
+
+  sharedFromPostId Int?
+  sharedFromPost   Post?   @relation("ShareSourceRelation", fields: [sharedFromPostId], references: [id], onDelete: SetNull)
+  sharedPosts      Post[]  @relation("ShareSourceRelation")
+
+  commentOnPost    String? // رأيك عند مشاركة البوست
 
   images     PostImage[]
   reacts     React[]
@@ -121,18 +126,18 @@ model Post {
 }
 
 model Group {
-  id                 Int                 @id @default(autoincrement())
+  id                 Int                @id @default(autoincrement())
   name               String
   description        String?
   rules              String?
-  createdAt          DateTime            @default(now())
-  updatedAt          DateTime            @updatedAt
-  canAnyOneWritePost Boolean             @default(true)
-  isOpen             Boolean             @default(true) // اي حد يقدر يدخل بدون تقديم طلب 
-  isPrivate          Boolean             @default(false) // اي حد يقدر يشوف البوستات 
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  canAnyOneWritePost Boolean            @default(true)
+  isOpen             Boolean            @default(true) // اي حد يقدر يدخل بدون تقديم طلب 
+  isPrivate          Boolean            @default(false) // اي حد يقدر يشوف البوستات 
   // العلاقات
-  coverId            Int?                @unique
-  cover              Image?              @relation(fields: [coverId], references: [id], onDelete: SetNull)
+  coverId            Int?               @unique
+  cover              Image?             @relation(fields: [coverId], references: [id], onDelete: SetNull)
   posts              Post[]
   members            MembersOfGroup[]
   joinRequests       GroupJoinRequest[]
@@ -143,11 +148,12 @@ model MembersOfGroup {
   role     String   @default("member")
   joinedAt DateTime @default(now())
 
-  groupId Int
-  group   Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
-  userId  Int
-  user    User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  groupId  Int
+  group    Group     @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  userId   Int
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   leavedAt DateTime?
+
   @@unique([groupId, userId, leavedAt])
 }
 
@@ -217,20 +223,20 @@ model LoginSession {
 }
 
 model GroupJoinRequest {
-  id        Int      @id @default(autoincrement())
-  createdAt DateTime @default(now())
-  actedAt   DateTime? 
+  id        Int       @id @default(autoincrement())
+  createdAt DateTime  @default(now())
+  actedAt   DateTime?
   actedById Int?
   actor     User?     @relation("GroupJoinRequestActor", fields: [actedById], references: [id], onDelete: SetNull)
   groupId   Int
-  group     Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  group     Group     @relation(fields: [groupId], references: [id], onDelete: Cascade)
   userId    Int
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  status    String   @default("pending")
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status    String    @default("pending")
 
   @@unique([groupId, userId])
   @@index([groupId, createdAt(sort: Desc)])
-	@@map("GroupJoinRequests")
+  @@map("GroupJoinRequests")
 }
 
 model Notifications {

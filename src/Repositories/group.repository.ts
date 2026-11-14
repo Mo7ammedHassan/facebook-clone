@@ -152,6 +152,7 @@ class GroupRepository {
       where: {
         groupId: groupId,
         status: status ? status : postStatus.approved,
+        deletedAt: null,
       },
 
       orderBy: { createdAt: "desc" },
@@ -206,6 +207,7 @@ class GroupRepository {
     const groups = await prisma.membersOfGroup.findMany({
       where: {
         userId,
+        leavedAt: null,
       },
       select: {
         groupId: true,

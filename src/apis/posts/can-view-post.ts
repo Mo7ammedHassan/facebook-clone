@@ -1,6 +1,7 @@
 import FriendRepository from "../../Repositories/friends.repository";
 import GroupRepository from "../../Repositories/group.repository";
-import PostRepository from "../../Repositories/post.repository";
+import PostRepository, { PostStatus } from "../../Repositories/post.repository";
+import GroupRole from "../../enums/group-role";
 
 
 const groupRepo = new GroupRepository();
@@ -16,26 +17,38 @@ const canViewPost = async (
 
   const post = await postRepo.findPostAccessData(postId);
 
-  if (!post) return false;
+  if (!post || post.deletedAt) return false;
 
   const isAuthor = post.userId === currentUserId;
 
-  if (!isAuthor && (post.author.isPrivate || post.isPrivate)) {
-    const areFriends = await friendRepo.areAcceptedFriends(
-      currentUserId,
-      post.userId,
-    );
+  if (post.status !== PostStatus.approved) {
+    let canReviewPost = isAuthor;
 
-    if (!areFriends) return false;
-  }
+    if (!canReviewPost && post.group) {
+      const member = await groupRepo.getMember(post.group.id, currentUserId);
+      canReviewPost =
+        member?.role === GroupRole.owner || member?.role === GroupRole.admin;
+    }
 
-  if (post.group?.isPrivate) {
-    const isMember = await groupRepo.getMember(
-      post.group.id,
-      currentUserId,
-    );
+    if (!canReviewPost) return false;
+  } else {
+    if (!isAuthor && (post.author.isPrivate || post.isPrivate)) {
+      const areFriends = await friendRepo.areAcceptedFriends(
+        currentUserId,
+        post.userId,
+      );
 
-    if (!isMember) return false;
+      if (!areFriends) return false;
+    }
+
+    if (post.group?.isPrivate) {
+      const isMember = await groupRepo.getMember(
+        post.group.id,
+        currentUserId,
+      );
+
+      if (!isMember) return false;
+    }
   }
 
   if (post.parentPostId !== null) {

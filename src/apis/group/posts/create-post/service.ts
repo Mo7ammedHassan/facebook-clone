@@ -2,34 +2,34 @@ import GroupRepository from "../../../../Repositories/group.repository";
 import PostRepository, {
   PostStatus,
 } from "../../../../Repositories/post.repository";
+import GroupRole from "../../../../enums/group-role";
+import AppError from "../../../../utils/app-error";
 import { CreatePostDTO } from "./types";
 
 const postRepo = new PostRepository();
 const groupRepo = new GroupRepository();
 const createPostService = async (data: CreatePostDTO) => {
-  let post;
-  let member = await groupRepo.getMember(data.groupId, data.userId);
+  const member = await groupRepo.getMember(data.groupId, data.userId);
   const group = await groupRepo.getGroup(data.groupId);
-  if (group?.canAnyOneWritePost === false) {
-    
-    if (member) {
-      // if you are a member
-      if (member.role === "owner" || member.role === "admin")
-        post = await postRepo.create(data);
-      else if (member.role === "member") {
-        data.status = PostStatus.pending;
-        post = await postRepo.create(data);
-      }
-    } else {
-      if (!member) {
-        throw new Error("You are not a member of this group");
-      }
-      return post;
-    }
+  if (!group) {
+    throw new AppError("Group not found", 404);
   }
-  else {
-    post = await postRepo.create(data);
+
+  if (member) {
+    const status =
+      member.role === GroupRole.owner || member.role === GroupRole.admin
+        ? PostStatus.approved
+        : group.canAnyOneWritePost
+          ? PostStatus.approved
+          : PostStatus.pending;
+
+    return postRepo.create({ ...data, status });
   }
-  return post;
+
+  if (group.isPrivate || !group.canAnyOneWritePost) {
+    throw new AppError("You are not allowed to post in this group", 403);
+  }
+
+  return postRepo.create({ ...data, status: PostStatus.pending });
 };
 export default createPostService;

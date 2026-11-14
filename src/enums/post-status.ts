@@ -1,6 +1,6 @@
 enum postStatus {
-  approved = "Approved",
-  pending = "Pending",
+  approved = "approved",
+  pending = "pending",
   rejected = "rejected",
 }
 

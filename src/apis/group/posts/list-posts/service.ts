@@ -17,15 +17,19 @@ const getPostsUnapprovedService = async (
   status = status ? status : postStatus.approved;
 
   if (!group) throw new AppError("Group not found", 404);
-  if (group.isPrivate) {
-    if (!member) throw new AppError("You are not a member of this group", 403); //not member in private group
 
-    if (status === postStatus.pending || status === postStatus.rejected)
-      if (member.role !== GroupRole.member)
-        throw new AppError(`Unauthorized to view ${status}  posts`, 403); //is member want to see pending or rejected posts but not admin or owner
+  if (status === postStatus.pending || status === postStatus.rejected) {
+    if (
+      !member ||
+      (member.role !== GroupRole.owner && member.role !== GroupRole.admin)
+    ) {
+      throw new AppError(`Unauthorized to view ${status} posts`, 403);
+    }
+  } else if (group.isPrivate && !member) {
+    throw new AppError("You are not a member of this group", 403);
   }
-  return await groupRepo.listPosts(groupId, status);
 
+  return await groupRepo.listPosts(groupId, status);
 };
 
 export default getPostsUnapprovedService;

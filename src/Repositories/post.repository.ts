@@ -111,6 +111,7 @@ export class PostRepository {
         : {}),
       where: {
         deletedAt: null,
+        status: PostStatus.approved,
         OR: [
           {
             userId: data.currentUserId,
@@ -201,6 +202,8 @@ export class PostRepository {
         id: true,
         userId: true,
         isPrivate: true,
+        deletedAt: true,
+        status: true,
         author: {
           select: {
             id: true,
