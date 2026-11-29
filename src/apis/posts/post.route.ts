@@ -25,14 +25,9 @@ postRouter.get("/feed", feedController);
 
 postRouter.get("/:postId", getPostByIdController);
 
-// { content?: string, imageIds?: number[], images?: File[] }
+// { content?: string, commentOnPost?: string | null, imageIds?: number[], images?: File[] }
 postRouter.patch("/:postId", upload.array("images", 30), updatePostController);
 
 postRouter.delete("/:postId", softDeletePostController);
-
-postRouter.patch("/:postId", upload.array("images", 30), updatePostController);
-
-
-
 
 export default postRouter;

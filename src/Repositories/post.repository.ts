@@ -65,6 +65,30 @@ const sharePostNodeSelect = {
   group: { select: { isPrivate: true } },
 } as const;
 
+const sharedFromPostSelect = {
+  id: true,
+  userId: true,
+  commentOnPost: true,
+  createdAt: true,
+  deletedAt: true,
+  author: {
+    select: {
+      id: true,
+      name: true,
+      username: true,
+      publicId: true,
+      image: { select: { filePath: true } },
+    },
+  },
+  group: {
+    select: {
+      id: true,
+      name: true,
+      isPrivate: true,
+    },
+  },
+} as const;
+
 interface UpdatePostDTO {
   content?: string;
   imageIds?: number[];
@@ -110,23 +134,6 @@ export class PostRepository {
             image: true,
           },
         },
-      },
-    });
-  }
-
-  async createSharedPost(data: {
-    userId: number;
-    parentPostId: number;
-    commentOnPost: string;
-    groupId?: number;
-  }) {
-    return await prisma.post.create({
-      data: {
-        userId: data.userId,
-        parentPostId: data.parentPostId,
-        commentOnPost: data.commentOnPost,
-        groupId: data.groupId,
-        type: PostType.shared,
       },
     });
   }
@@ -223,6 +230,9 @@ export class PostRepository {
           },
         },
         group: true,
+        sharedFromPost: {
+          select: sharedFromPostSelect,
+        },
         parentPost: {
           include: {
             author: true,
@@ -251,6 +261,9 @@ export class PostRepository {
           },
         },
         group: true,
+        sharedFromPost: {
+          select: sharedFromPostSelect,
+        },
         parentPost: {
           include: {
             author: true,
@@ -310,6 +323,17 @@ export class PostRepository {
       },
       data: {
         content: content,
+      },
+    });
+  }
+
+  async updateShareComment(postId: number, commentOnPost: string | null) {
+    return await prisma.post.update({
+      where: {
+        id: postId,
+      },
+      data: {
+        commentOnPost,
       },
     });
   }

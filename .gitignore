@@ -3,3 +3,7 @@ node_modules
 /generated/prisma
 *.bkp
 /uploads
+# AI memory and agent instructions
+AGENTS.md
+GEMINI.md
+.agents/

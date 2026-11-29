@@ -30,6 +30,27 @@ if (
   return imageIds;
 };
 
+const parseCommentOnPost = (value: unknown): string | null | undefined => {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  if (value === null) {
+    return null;
+  }
+
+  if (typeof value !== "string") {
+    throw new AppError("commentOnPost must be a string or null", 400);
+  }
+
+  const trimmed = value.trim();
+  if (trimmed.length > 5000) {
+    throw new AppError("commentOnPost must be at most 5000 characters", 400);
+  }
+
+  return trimmed;
+};
+
 const updatePostController = catchError(async (req: Request, res: Response) => {
   const postId = Number(req.params.postId);
   if (!Number.isInteger(postId) || postId <= 0) {
@@ -39,25 +60,32 @@ const updatePostController = catchError(async (req: Request, res: Response) => {
     });
   }
 
-  const imageIds = parseImageIds(req.body.imageIds);
+  const body = req.body ?? {};
+  const imageIds = parseImageIds(body.imageIds);
   const files = req.files as Express.Multer.File[] | undefined;
   const newImages = files?.map((file) => ({
     publicId: `local-${Date.now()}-${randomBytes(8).toString("hex")}`,
     fileName: file.originalname,
     filePath: file.path,
   }));
-  const content = typeof req.body.content === "string" ? req.body.content : undefined;
+  const content = typeof body.content === "string" ? body.content : undefined;
+  const commentOnPost = parseCommentOnPost(body.commentOnPost);
 
-  if (content === undefined && imageIds === undefined && (!newImages || newImages.length === 0)) {
+  if (
+    content === undefined &&
+    commentOnPost === undefined &&
+    imageIds === undefined &&
+    (!newImages || newImages.length === 0)
+  ) {
     return res.status(400).json({
       success: false,
-      message: "Post content, imageIds, or images are required",
+      message: "Post content, commentOnPost, imageIds, or images are required",
     });
   }
 
   const post = await updatePostService(
     postId,
-    { content, imageIds, newImages },
+    { content, commentOnPost, imageIds, newImages },
     req.user.id,
   );
 

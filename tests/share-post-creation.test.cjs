@@ -5,6 +5,7 @@ const { afterEach, test } = require("node:test");
 
 const defaultPostMethods = {
   findUnique: async () => null,
+  findMany: async () => [],
   create: async (args) => ({ id: 100, ...args.data }),
   update: async (args) => args,
 };
@@ -25,6 +26,7 @@ const GroupRole = require("../src/enums/group-role").default;
 const AppError = require("../src/utils/app-error").default;
 const createShare = require("../src/apis/posts/share-post/service").default;
 const createShareController = require("../src/apis/posts/share-post/controller").default;
+const updatePostService = require("../src/apis/posts/update-post/service").default;
 const { createShareSchema } = require("../src/apis/posts/share-post/validation");
 const postRouter = require("../src/apis/posts/post.route").default;
 
@@ -32,6 +34,9 @@ const originalPostMethods = {
   findShareSourcePost: PostRepository.prototype.findShareSourcePost,
   createShareAndIncrementRoot: PostRepository.prototype.createShareAndIncrementRoot,
   findPostAccessData: PostRepository.prototype.findPostAccessData,
+  postDetailsById: PostRepository.prototype.postDetailsById,
+  updateShareComment: PostRepository.prototype.updateShareComment,
+  update: PostRepository.prototype.update,
 };
 const originalGroupMethods = {
   getMember: GroupRepository.prototype.getMember,
@@ -534,4 +539,79 @@ test("validation, controller, and route enforce DTO rules and authentication", a
   );
   assert.ok(shareLayer);
   assert.ok(postRouter.stack.some((layer) => layer.name === "authenticate"));
+
+  const patchLayers = postRouter.stack.filter(
+    (layer) => layer.route?.path === "/:postId" && layer.route.methods.patch,
+  );
+  assert.equal(patchLayers.length, 1);
+});
+
+test("shared post updates allow only commentOnPost, normal posts reject commentOnPost, and deleted posts return 404", async () => {
+  let updatedCommentCall = null;
+  PostRepository.prototype.postDetailsById = async ({ postId }) => {
+    if (postId === 10) {
+      return { id: 10, userId: 9, type: PostType.shared, deletedAt: null, images: [], group: null };
+    }
+    if (postId === 11) {
+      return { id: 11, userId: 9, type: PostType.normal, deletedAt: null, images: [], group: null };
+    }
+    if (postId === 12) {
+      return { id: 12, userId: 9, type: PostType.normal, deletedAt: new Date(), images: [], group: null };
+    }
+    return null;
+  };
+  PostRepository.prototype.updateShareComment = async (postId, commentOnPost) => {
+    updatedCommentCall = { postId, commentOnPost };
+    return { id: postId, commentOnPost };
+  };
+
+  const updated = await updatePostService(10, { commentOnPost: "Updated thoughts" }, 9);
+  assert.deepEqual(updatedCommentCall, { postId: 10, commentOnPost: "Updated thoughts" });
+  assert.equal(updated.commentOnPost, "Updated thoughts");
+
+  const cleared = await updatePostService(10, { commentOnPost: null }, 9);
+  assert.deepEqual(updatedCommentCall, { postId: 10, commentOnPost: null });
+  assert.equal(cleared.commentOnPost, null);
+
+  await assert.rejects(
+    updatePostService(10, { content: "Not allowed", commentOnPost: "hi" }, 9),
+    (err) => err instanceof AppError && err.statusCode === 400 && /only update commentOnPost/i.test(err.message),
+  );
+  await assert.rejects(
+    updatePostService(10, { imageIds: [1] }, 9),
+    (err) => err instanceof AppError && err.statusCode === 400 && /only update commentOnPost/i.test(err.message),
+  );
+  await assert.rejects(
+    updatePostService(11, { commentOnPost: "Wrong type" }, 9),
+    (err) => err instanceof AppError && err.statusCode === 400 && /Normal posts cannot update commentOnPost/i.test(err.message),
+  );
+  await assert.rejects(
+    updatePostService(12, { content: "Deleted" }, 9),
+    (err) => err instanceof AppError && err.statusCode === 404,
+  );
+});
+
+test("feed and postDetailsById include sharedFromPost details", async () => {
+  let feedArgs;
+  let detailsArgs;
+  prisma.post.findMany = async (args) => {
+    feedArgs = args;
+    return [];
+  };
+  prisma.post.findUnique = async (args) => {
+    detailsArgs = args;
+    return null;
+  };
+
+  const repo = new PostRepository();
+  await repo.feed({ currentUserId: 1, myGroupIds: [], myFriendIds: [], limit: 10 });
+  await repo.postDetailsById({ postId: 1 });
+
+  assert.ok(feedArgs.include.sharedFromPost.select.author);
+  assert.ok(feedArgs.include.sharedFromPost.select.group);
+  assert.equal(feedArgs.include.sharedFromPost.select.commentOnPost, true);
+
+  assert.ok(detailsArgs.include.sharedFromPost.select.author);
+  assert.ok(detailsArgs.include.sharedFromPost.select.group);
+  assert.equal(detailsArgs.include.sharedFromPost.select.commentOnPost, true);
 });
