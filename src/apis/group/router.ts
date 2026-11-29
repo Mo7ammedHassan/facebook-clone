@@ -13,6 +13,9 @@ import groupDetailsController from "./group-management/group-details/controller"
 import discoverMembersController from "./group-management/discover-members/controller";
 import updateRoleController from "./group-management/update-role/controller";
 import leaveGroupController from "./group-management/leave-group/controller";
+import validate from "../../middlewares/validate-body.middleware";
+import updateGroupPostStatusController from "./posts/update-post-status/controller";
+import { updateGroupPostStatusSchema } from "./posts/update-post-status/validation";
 
 const groupRouter = Router();
 
@@ -35,6 +38,11 @@ groupRouter.patch("/:groupId/update-role/:targetUserid", updateRoleController);
 groupRouter.delete("/:groupId/leave", leaveGroupController);
 groupRouter.get("/:groupId/posts/list", listPostsController);
 //list post using status(not test)
+groupRouter.patch(
+  "/:groupId/posts/:postId/status",
+  validate(updateGroupPostStatusSchema),
+  updateGroupPostStatusController,
+);
 groupRouter.post("/:groupId/request-join", requestJoinToGroupController);
 
 groupRouter.get(

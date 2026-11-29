@@ -446,6 +446,63 @@ export class PostRepository {
       return { post, deletedImagePaths };
     });
   }
+  async findGroupPostForReview(postId: number) {
+    return prisma.post.findUnique({
+      where: { id: postId },
+      select: {
+        id: true,
+        groupId: true,
+        status: true,
+        deletedAt: true,
+      },
+    });
+  }
+  async updatePendingGroupPostStatus(data: {
+    postId: number;
+    groupId: number;
+    actorId: number;
+    status: PostStatus.approved | PostStatus.rejected;
+  }) {
+    return prisma.$transaction(async (transaction) => {
+      const updated = await transaction.post.updateMany({
+        where: {
+          id: data.postId,
+          groupId: data.groupId,
+          status: PostStatus.pending,
+          deletedAt: null,
+        },
+        data:
+          data.status === PostStatus.approved
+            ? {
+                status: data.status,
+                approvedById: data.actorId,
+                approvedAt: new Date(),
+              }
+            : {
+                status: data.status,
+                approvedById: null,
+                approvedAt: null,
+              },
+      });
+
+      if (updated.count === 0) {
+        return null;
+      }
+
+      return transaction.post.findUnique({
+        where: { id: data.postId },
+        select: {
+          id: true,
+          groupId: true,
+          userId: true,
+          status: true,
+          approvedById: true,
+          approvedAt: true,
+          updatedAt: true,
+        },
+      });
+    });
+  }
   async softDelete(postId: number) {
     return await prisma.post.update({
       where: {
