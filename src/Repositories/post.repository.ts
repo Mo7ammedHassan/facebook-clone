@@ -24,6 +24,47 @@ interface CreatePostDTO {
   }[];
 }
 
+export interface SharePostNode {
+  id: number;
+  userId: number;
+  type: string;
+  status: string;
+  deletedAt: Date | null;
+  isPrivate: boolean;
+  groupId: number | null;
+  parentPostId: number | null;
+  sharedFromPostId: number | null;
+  author: {
+    isPrivate: boolean;
+    profile?: { isPrivate: boolean } | null;
+  };
+  group: { isPrivate: boolean } | null;
+}
+
+export interface ShareSourcePost extends SharePostNode {
+  parentPost: SharePostNode | null;
+  sharedFromPost: SharePostNode | null;
+}
+
+const sharePostNodeSelect = {
+  id: true,
+  userId: true,
+  type: true,
+  status: true,
+  deletedAt: true,
+  isPrivate: true,
+  groupId: true,
+  parentPostId: true,
+  sharedFromPostId: true,
+  author: {
+    select: {
+      isPrivate: true,
+      profile: { select: { isPrivate: true } },
+    },
+  },
+  group: { select: { isPrivate: true } },
+} as const;
+
 interface UpdatePostDTO {
   content?: string;
   imageIds?: number[];
@@ -87,6 +128,47 @@ export class PostRepository {
         groupId: data.groupId,
         type: PostType.shared,
       },
+    });
+  }
+
+  async findShareSourcePost(postId: number): Promise<ShareSourcePost | null> {
+    return prisma.post.findUnique({
+      where: { id: postId },
+      select: {
+        ...sharePostNodeSelect,
+        parentPost: { select: sharePostNodeSelect },
+        sharedFromPost: { select: sharePostNodeSelect },
+      },
+    });
+  }
+
+  async createShareAndIncrementRoot(data: {
+    userId: number;
+    groupId: number | null;
+    status: PostStatus;
+    parentPostId: number;
+    sharedFromPostId: number | null;
+    commentOnPost?: string;
+  }) {
+    return prisma.$transaction(async (transaction) => {
+      const share = await transaction.post.create({
+        data: {
+          userId: data.userId,
+          groupId: data.groupId,
+          status: data.status,
+          type: PostType.shared,
+          parentPostId: data.parentPostId,
+          sharedFromPostId: data.sharedFromPostId,
+          commentOnPost: data.commentOnPost,
+        },
+      });
+
+      await transaction.post.update({
+        where: { id: data.parentPostId },
+        data: { shareCount: { increment: 1 } },
+      });
+
+      return share;
     });
   }
 

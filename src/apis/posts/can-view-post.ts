@@ -3,6 +3,22 @@ import GroupRepository from "../../Repositories/group.repository";
 import PostRepository, { PostStatus } from "../../Repositories/post.repository";
 import GroupRole from "../../enums/group-role";
 
+export interface PostAccessData {
+  id: number;
+  userId: number;
+  isPrivate: boolean;
+  deletedAt: Date | null;
+  status: string;
+  author: {
+    id: number;
+    isPrivate: boolean;
+  };
+  group: {
+    id: number;
+    isPrivate: boolean;
+  } | null;
+  parentPostId: number | null;
+}
 
 const groupRepo = new GroupRepository();
 const postRepo = new PostRepository();
@@ -11,11 +27,13 @@ const canViewPost = async (
   currentUserId: number,
   postId: number,
   visited = new Set<number>(),
+  preloadedPosts?: Map<number, PostAccessData>,
 ): Promise<boolean> => {
   if (visited.has(postId)) return false;
   visited.add(postId);
 
-  const post = await postRepo.findPostAccessData(postId);
+  const post =
+    preloadedPosts?.get(postId) ?? (await postRepo.findPostAccessData(postId));
 
   if (!post || post.deletedAt) return false;
 
@@ -52,7 +70,7 @@ const canViewPost = async (
   }
 
   if (post.parentPostId !== null) {
-    return canViewPost(currentUserId, post.parentPostId, visited);
+    return canViewPost(currentUserId, post.parentPostId, visited, preloadedPosts);
   }
 
   return true;

@@ -8,9 +8,11 @@ import { CreatePostDTO } from "./types";
 
 const postRepo = new PostRepository();
 const groupRepo = new GroupRepository();
-const createPostService = async (data: CreatePostDTO) => {
-  const member = await groupRepo.getMember(data.groupId, data.userId);
-  const group = await groupRepo.getGroup(data.groupId);
+export const resolveGroupPostStatus = async (groupId: number, userId: number) => {
+  const [member, group] = await Promise.all([
+    groupRepo.getMember(groupId, userId),
+    groupRepo.getGroup(groupId),
+  ]);
   if (!group) {
     throw new AppError("Group not found", 404);
   }
@@ -23,13 +25,18 @@ const createPostService = async (data: CreatePostDTO) => {
           ? PostStatus.approved
           : PostStatus.pending;
 
-    return postRepo.create({ ...data, status });
+    return status;
   }
 
   if (group.isPrivate || !group.canAnyOneWritePost) {
     throw new AppError("You are not allowed to post in this group", 403);
   }
 
-  return postRepo.create({ ...data, status: PostStatus.pending });
+  return PostStatus.pending;
+};
+
+const createPostService = async (data: CreatePostDTO) => {
+  const status = await resolveGroupPostStatus(data.groupId, data.userId);
+  return postRepo.create({ ...data, status });
 };
 export default createPostService;

@@ -7,6 +7,9 @@ import createPostWithoutImageController from "./create post without image/contro
 import getPostByIdController from "./get-post-by-Id/controller";
 import softDeletePostController from "./soft-delete/controller";
 import updatePostController from "./update-post/controller";
+import createShareController from "./share-post/controller";
+import validate from "../../middlewares/validate-body.middleware";
+import { createShareSchema } from "./share-post/validation";
 
 const postRouter = Router();
 
@@ -15,6 +18,8 @@ postRouter.use(authenticate);
 postRouter.post("/create-without-image", createPostWithoutImageController);
 
 postRouter.post("/create", upload.array("images", 30), createPostController);
+
+postRouter.post("/:sourcePostId/share", validate(createShareSchema), createShareController);
 
 postRouter.get("/feed", feedController);
 
