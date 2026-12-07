@@ -1,3 +1,4 @@
+import { rm } from "node:fs/promises";
 import GroupRepository from "../../../../Repositories/group.repository";
 import PostRepository, {
   PostStatus,
@@ -8,6 +9,14 @@ import { CreatePostDTO } from "./types";
 
 const postRepo = new PostRepository();
 const groupRepo = new GroupRepository();
+
+const cleanupUploadedFiles = async (images?: { filePath: string }[]) => {
+  if (!images || images.length === 0) return;
+  await Promise.all(
+    images.map((image) => rm(image.filePath, { force: true })),
+  );
+};
+
 export const resolveGroupPostStatus = async (groupId: number, userId: number) => {
   const [member, group] = await Promise.all([
     groupRepo.getMember(groupId, userId),
@@ -36,7 +45,19 @@ export const resolveGroupPostStatus = async (groupId: number, userId: number) =>
 };
 
 const createPostService = async (data: CreatePostDTO) => {
-  const status = await resolveGroupPostStatus(data.groupId, data.userId);
-  return postRepo.create({ ...data, status });
+  let status: PostStatus;
+  try {
+    status = await resolveGroupPostStatus(data.groupId, data.userId);
+  } catch (error) {
+    await cleanupUploadedFiles(data.images);
+    throw error;
+  }
+
+  try {
+    return await postRepo.create({ ...data, status });
+  } catch (error) {
+    await cleanupUploadedFiles(data.images);
+    throw error;
+  }
 };
 export default createPostService;

@@ -168,13 +168,14 @@ test("feed keeps public shares and preserves private-source restrictions", () =>
 
   const privateAuthorShare = share(publicParent({ isPrivate: true }));
   assert.deepEqual(filterFeed([privateAuthorShare], 1, [], []), []);
-  assert.deepEqual(filterFeed([privateAuthorShare], 1, [2], []), [privateAuthorShare]);
+  assert.deepEqual(filterFeed([privateAuthorShare], 1, [2], []), []);
+  assert.deepEqual(filterFeed([privateAuthorShare], 2, [], []), [privateAuthorShare]);
 });
 
 test("direct GET only permits review posts to authors and group reviewers", async () => {
   const pendingPost = {
     id: 50, userId: 1, isPrivate: false, deletedAt: null, status: PostStatus.pending,
-    author: { id: 1, isPrivate: false }, group: { id: 10, isPrivate: false }, parentPostId: null,
+    author: { id: 1, profile: { isPrivate: false } }, group: { id: 10, isPrivate: false }, parentPostId: null,
   };
   PostRepository.prototype.postDetailsById = async () => ({ id: 50, deletedAt: null });
   PostRepository.prototype.findPostAccessData = async () => pendingPost;
@@ -188,11 +189,11 @@ test("direct GET only permits review posts to authors and group reviewers", asyn
 test("authorized reviewers still need access to a pending post's parent", async () => {
   const child = {
     id: 50, userId: 1, isPrivate: false, deletedAt: null, status: PostStatus.pending,
-    author: { id: 1, isPrivate: false }, group: { id: 10, isPrivate: false }, parentPostId: 51,
+    author: { id: 1, profile: { isPrivate: false } }, group: { id: 10, isPrivate: false }, parentPostId: 51,
   };
   const parent = {
     id: 51, userId: 2, isPrivate: false, deletedAt: null, status: PostStatus.approved,
-    author: { id: 2, isPrivate: false }, group: { id: 20, isPrivate: true }, parentPostId: null,
+    author: { id: 2, profile: { isPrivate: false } }, group: { id: 20, isPrivate: true }, parentPostId: null,
   };
   PostRepository.prototype.postDetailsById = async ({ postId }) => ({ id: postId, deletedAt: null });
   PostRepository.prototype.findPostAccessData = async (postId) => postId === 50 ? child : parent;
@@ -207,7 +208,7 @@ test("authorized reviewers still need access to a pending post's parent", async 
 test("rejected Direct GET permits only authors and group reviewers", async () => {
   const rejectedPost = {
     id: 60, userId: 1, isPrivate: false, deletedAt: null, status: PostStatus.rejected,
-    author: { id: 1, isPrivate: false }, group: { id: 10, isPrivate: false }, parentPostId: null,
+    author: { id: 1, profile: { isPrivate: false } }, group: { id: 10, isPrivate: false }, parentPostId: null,
   };
   PostRepository.prototype.postDetailsById = async () => ({ id: 60, deletedAt: null });
   PostRepository.prototype.findPostAccessData = async () => rejectedPost;

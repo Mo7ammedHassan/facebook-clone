@@ -9,7 +9,7 @@ const groupRepo = new GroupRepository();
 const softDeletePostService = async (postId: number, currentUserId: number) => {
   const post = await postRepo.postDetailsById({ postId });
 
-  if (!post) {
+  if (!post || post.deletedAt) {
     throw new AppError("Post not found", 404);
   }
 

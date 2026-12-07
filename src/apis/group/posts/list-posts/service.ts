@@ -9,6 +9,8 @@ const getPostsUnapprovedService = async (
   groupId: number,
   userId: number,
   status?: postStatus,
+  limit: number = 10,
+  cursor?: number,
 ) => {
   const [member, group] = await Promise.all([
     groupRepo.getMember(groupId, userId),
@@ -29,7 +31,7 @@ const getPostsUnapprovedService = async (
     throw new AppError("You are not a member of this group", 403);
   }
 
-  return await groupRepo.listPosts(groupId, status);
+  return await groupRepo.listPosts(groupId, status, limit, cursor);
 };
 
 export default getPostsUnapprovedService;

@@ -11,7 +11,9 @@ export interface PostAccessData {
   status: string;
   author: {
     id: number;
-    isPrivate: boolean;
+    profile: {
+      isPrivate: boolean;
+    } | null;
   };
   group: {
     id: number;
@@ -50,7 +52,11 @@ const canViewPost = async (
 
     if (!canReviewPost) return false;
   } else {
-    if (!isAuthor && (post.author.isPrivate || post.isPrivate)) {
+    if (!isAuthor && post.isPrivate) {
+      return false;
+    }
+
+    if (!isAuthor && post.author.profile?.isPrivate) {
       const areFriends = await friendRepo.areAcceptedFriends(
         currentUserId,
         post.userId,

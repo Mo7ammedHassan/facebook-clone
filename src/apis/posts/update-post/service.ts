@@ -21,6 +21,7 @@ const updatePostService = async (
   data: {
     content?: string;
     commentOnPost?: string | null;
+    isPrivate?: boolean;
     imageIds?: number[];
     newImages?: {
       publicId: string;
@@ -50,6 +51,14 @@ const updatePostService = async (
     }
   }
 
+  if (data.isPrivate !== undefined && post.group !== null) {
+    await cleanupUploadedFiles(data.newImages);
+    throw new AppError(
+      "Group posts cannot set isPrivate; privacy is controlled by the group",
+      400,
+    );
+  }
+
   if (post.type === PostType.shared) {
     if (
       data.content !== undefined ||
@@ -57,14 +66,27 @@ const updatePostService = async (
       (data.newImages && data.newImages.length > 0)
     ) {
       await cleanupUploadedFiles(data.newImages);
-      throw new AppError("Shared posts can only update commentOnPost", 400);
+      throw new AppError(
+        "Shared posts can only update commentOnPost or isPrivate",
+        400,
+      );
     }
 
-    if (data.commentOnPost === undefined) {
-      throw new AppError("commentOnPost is required to update a shared post", 400);
+    if (data.commentOnPost === undefined && data.isPrivate === undefined) {
+      throw new AppError(
+        "commentOnPost or isPrivate is required to update a shared post",
+        400,
+      );
     }
 
-    return postRepo.updateShareComment(postId, data.commentOnPost);
+    if (data.isPrivate === undefined) {
+      return postRepo.updateShareComment(postId, data.commentOnPost!);
+    }
+
+    return postRepo.updateSharePost(postId, {
+      commentOnPost: data.commentOnPost,
+      isPrivate: data.isPrivate,
+    });
   }
 
   if (data.commentOnPost !== undefined) {
@@ -73,6 +95,7 @@ const updatePostService = async (
   }
 
   if (data.imageIds && new Set(data.imageIds).size !== data.imageIds.length) {
+    await cleanupUploadedFiles(data.newImages);
     throw new AppError("Image IDs must not contain duplicates", 400);
   }
   if (data.imageIds) {
@@ -82,6 +105,7 @@ const updatePostService = async (
     );
 
     if (hasForeignImage) {
+      await cleanupUploadedFiles(data.newImages);
       throw new AppError(
         "One or more images do not belong to this post",
         400,

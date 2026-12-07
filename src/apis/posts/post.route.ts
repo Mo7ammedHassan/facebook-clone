@@ -10,6 +10,7 @@ import updatePostController from "./update-post/controller";
 import createShareController from "./share-post/controller";
 import validate from "../../middlewares/validate-body.middleware";
 import { createShareSchema } from "./share-post/validation";
+import getUserTimelineController from "./user-timeline/controller";
 
 const postRouter = Router();
 
@@ -22,6 +23,8 @@ postRouter.post("/create", upload.array("images", 30), createPostController);
 postRouter.post("/:sourcePostId/share", validate(createShareSchema), createShareController);
 
 postRouter.get("/feed", feedController);
+
+postRouter.get("/user/:username", getUserTimelineController);
 
 postRouter.get("/:postId", getPostByIdController);
 

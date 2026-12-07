@@ -16,6 +16,7 @@ interface CreatePostDTO {
   userId: number;
   groupId?: number | null;
   status?: PostStatus;
+  isPrivate?: boolean;
   images?: {
     publicId: string;
     fileName: string;
@@ -35,8 +36,7 @@ export interface SharePostNode {
   parentPostId: number | null;
   sharedFromPostId: number | null;
   author: {
-    isPrivate: boolean;
-    profile?: { isPrivate: boolean } | null;
+    profile: { isPrivate: boolean } | null;
   };
   group: { isPrivate: boolean } | null;
 }
@@ -58,11 +58,18 @@ const sharePostNodeSelect = {
   sharedFromPostId: true,
   author: {
     select: {
-      isPrivate: true,
       profile: { select: { isPrivate: true } },
     },
   },
   group: { select: { isPrivate: true } },
+} as const;
+
+const publicAuthorSelect = {
+  id: true,
+  name: true,
+  username: true,
+  publicId: true,
+  image: { select: { filePath: true } },
 } as const;
 
 const sharedFromPostSelect = {
@@ -72,13 +79,7 @@ const sharedFromPostSelect = {
   createdAt: true,
   deletedAt: true,
   author: {
-    select: {
-      id: true,
-      name: true,
-      username: true,
-      publicId: true,
-      image: { select: { filePath: true } },
-    },
+    select: publicAuthorSelect,
   },
   group: {
     select: {
@@ -91,6 +92,7 @@ const sharedFromPostSelect = {
 
 interface UpdatePostDTO {
   content?: string;
+  isPrivate?: boolean;
   imageIds?: number[];
   newImages?: {
     publicId: string;
@@ -107,6 +109,7 @@ export class PostRepository {
       userId: data.userId,
       groupId: data.groupId || null,
       status: data.status || PostStatus.approved,
+      isPrivate: data.isPrivate ?? false,
     };
 
     // 2. الفحص الذكي: لو الـ Controller بعت صور، ضيف علاقة الإنشاء المتداخلة
@@ -204,6 +207,10 @@ export class PostRepository {
         OR: [
           {
             userId: data.currentUserId,
+            OR: [
+              { groupId: null },
+              { group: { isPrivate: false } },
+            ],
           },
           {
             groupId: {
@@ -214,6 +221,11 @@ export class PostRepository {
             userId: {
               in: data.myFriendIds,
             },
+            isPrivate: false,
+            OR: [
+              { groupId: null },
+              { group: { isPrivate: false } },
+            ],
           },
         ],
       },
@@ -223,7 +235,9 @@ export class PostRepository {
       },
 
       include: {
-        author: true,
+        author: {
+          select: publicAuthorSelect,
+        },
         images: {
           include: {
             image: true,
@@ -235,7 +249,63 @@ export class PostRepository {
         },
         parentPost: {
           include: {
-            author: true,
+            author: {
+              select: publicAuthorSelect,
+            },
+            images: {
+              include: {
+                image: true,
+              },
+            },
+            group: true,
+          },
+        },
+      },
+    });
+  }
+
+  async userTimeline(data: {
+    targetUserId: number;
+    includePrivatePosts: boolean;
+    limit: number;
+    cursor?: number;
+  }) {
+    return await prisma.post.findMany({
+      take: data.limit,
+      ...(data.cursor
+        ? {
+            skip: 1,
+            cursor: {
+              id: data.cursor,
+            },
+          }
+        : {}),
+      where: {
+        userId: data.targetUserId,
+        groupId: null,
+        deletedAt: null,
+        status: PostStatus.approved,
+        ...(data.includePrivatePosts ? {} : { isPrivate: false }),
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      include: {
+        author: {
+          select: publicAuthorSelect,
+        },
+        images: {
+          include: {
+            image: true,
+          },
+        },
+        group: true,
+        sharedFromPost: {
+          select: sharedFromPostSelect,
+        },
+        parentPost: {
+          include: {
+            author: {
+              select: publicAuthorSelect,
+            },
             images: {
               include: {
                 image: true,
@@ -254,7 +324,9 @@ export class PostRepository {
         id: data.postId,
       },
       include: {
-        author: true,
+        author: {
+          select: publicAuthorSelect,
+        },
         images: {
           include: {
             image: true,
@@ -266,7 +338,9 @@ export class PostRepository {
         },
         parentPost: {
           include: {
-            author: true,
+            author: {
+              select: publicAuthorSelect,
+            },
             images: {
               include: {
                 image: true,
@@ -302,7 +376,11 @@ export class PostRepository {
         author: {
           select: {
             id: true,
-            isPrivate: true,
+            profile: {
+              select: {
+                isPrivate: true,
+              },
+            },
           },
         },
         group: {
@@ -335,6 +413,26 @@ export class PostRepository {
       data: {
         commentOnPost,
       },
+    });
+  }
+
+  async updateSharePost(
+    postId: number,
+    data: { commentOnPost?: string | null; isPrivate?: boolean },
+  ) {
+    const updateData: { commentOnPost?: string | null; isPrivate?: boolean } = {};
+    if (data.commentOnPost !== undefined) {
+      updateData.commentOnPost = data.commentOnPost;
+    }
+    if (data.isPrivate !== undefined) {
+      updateData.isPrivate = data.isPrivate;
+    }
+
+    return await prisma.post.update({
+      where: {
+        id: postId,
+      },
+      data: updateData,
     });
   }
 
@@ -422,10 +520,18 @@ export class PostRepository {
         }
       }
 
+      const postUpdateData: { content?: string; isPrivate?: boolean } = {};
       if (data.content !== undefined) {
+        postUpdateData.content = data.content;
+      }
+      if (data.isPrivate !== undefined) {
+        postUpdateData.isPrivate = data.isPrivate;
+      }
+
+      if (Object.keys(postUpdateData).length > 0) {
         await transaction.post.update({
           where: { id: postId },
-          data: { content: data.content },
+          data: postUpdateData,
         });
       }
 

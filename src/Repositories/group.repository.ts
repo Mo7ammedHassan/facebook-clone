@@ -147,15 +147,28 @@ class GroupRepository {
     });
   }
   
-  async listPosts(groupId: number, status?: postStatus) {
+  async listPosts(
+    groupId: number,
+    status?: postStatus,
+    limit: number = 10,
+    cursor?: number,
+  ) {
     return await prisma.post.findMany({
+      take: limit,
+      ...(cursor !== undefined
+        ? {
+            skip: 1,
+            cursor: {
+              id: cursor,
+            },
+          }
+        : {}),
       where: {
         groupId: groupId,
         status: status ? status : postStatus.approved,
         deletedAt: null,
       },
-
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     });
   }
 

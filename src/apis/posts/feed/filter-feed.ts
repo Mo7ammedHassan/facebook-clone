@@ -1,6 +1,12 @@
 
 const filterFeed = (posts: any[], currentUserId: number, myFriendIds: number[], myGroupIds: number[]) => {
    return posts.filter((post : any) => {
+      if (post.groupId && post.group?.isPrivate && !myGroupIds.includes(post.groupId)) {
+         return false;
+      }
+      if (post.isPrivate && post.userId !== currentUserId) {
+         return false;
+      }
       // this post is not shared
       if(post.type!=="shared"&&post.parentPostId===null) 
          return true;
@@ -14,13 +20,9 @@ const filterFeed = (posts: any[], currentUserId: number, myFriendIds: number[], 
          if(!amIMember) 
          return false;
       }
-      // this post is shared by my friend from private user and this user is not friend fot me
-      if(originalPost.isPrivate){
-        const isOriginalAuthorMyFriend = myFriendIds.includes(originalPost.userId);
-        const isMe = originalPost.userId === currentUserId;  
-        if(!isOriginalAuthorMyFriend && !isMe){
-           return false;
-        }
+      // private post (Only Me) is visible only to its author
+      if(originalPost.isPrivate && originalPost.userId !== currentUserId){
+         return false;
       }
       return true;
    });

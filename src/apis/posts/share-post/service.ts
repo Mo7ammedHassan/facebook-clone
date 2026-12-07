@@ -14,7 +14,6 @@ const postRepo = new PostRepository();
 const isFromPrivateOrigin = (post: SharePostNode): boolean =>
   Boolean(
     post.isPrivate ||
-    post.author.isPrivate ||
     post.author.profile?.isPrivate ||
     post.group?.isPrivate,
   );
@@ -27,7 +26,9 @@ const toPostAccessData = (post: SharePostNode): PostAccessData => ({
   status: post.status,
   author: {
     id: post.userId,
-    isPrivate: Boolean(post.author.isPrivate || post.author.profile?.isPrivate),
+    profile: post.author.profile
+      ? { isPrivate: post.author.profile.isPrivate }
+      : null,
   },
   group:
     post.groupId !== null && post.group

@@ -22,7 +22,7 @@ class UserRepository {
   async findByUsername(username: string) {
     return await prisma.user.findUnique({
       where: { username },
-      include: { profile: true, image: { select: { filePath: true } } },
+      include: {profile: true, image: { select: { filePath: true } } },
     });
   }
 
@@ -32,7 +32,6 @@ class UserRepository {
       isBlock?: boolean;
       name?: string;
       imageId?: number;
-      isPrivate?: boolean;
       isEmailVerified?: boolean;
     },
   ) {
@@ -42,7 +41,6 @@ class UserRepository {
         isBlock: data.isBlock,
         name: data.name,
         imageId: data.imageId,
-        isPrivate: data.isPrivate,
         isEmailVerified: data.isEmailVerified,
       },
     });

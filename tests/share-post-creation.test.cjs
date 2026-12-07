@@ -64,7 +64,7 @@ const post = (id, overrides = {}) => ({
   groupId: null,
   parentPostId: null,
   sharedFromPostId: null,
-  author: { isPrivate: false, profile: { isPrivate: false } },
+  author: { profile: { isPrivate: false } },
   group: null,
   ...overrides,
 });
@@ -105,7 +105,9 @@ const configure = (posts, options = {}) => {
       status: item.status,
       author: {
         id: item.userId,
-        isPrivate: Boolean(item.author?.isPrivate || item.author?.profile?.isPrivate),
+        profile: item.author?.profile
+          ? { isPrivate: Boolean(item.author.profile.isPrivate) }
+          : null,
       },
       group: item.groupId !== null ? { id: item.groupId, isPrivate: Boolean(item.group?.isPrivate) } : null,
       parentPostId: item.parentPostId,
@@ -293,7 +295,7 @@ test("7-9. rejects missing, soft-deleted, pending, and rejected sources (and com
 });
 
 test("10. rejects when current user cannot view the source post via canViewPost", async () => {
-  configure([post(1, { userId: 2, author: { isPrivate: true, profile: { isPrivate: false } } })], {
+  configure([post(1, { userId: 2, author: { profile: { isPrivate: true } } })], {
     canView: false,
   });
   await assert.rejects(
@@ -310,21 +312,27 @@ test("10. rejects when current user cannot view the source post via canViewPost"
   );
 });
 
-test("11. rejects sharing from private profiles even when viewable by author or accepted friend", async () => {
-  for (const overrides of [
-    { userId: 2, author: { isPrivate: true, profile: { isPrivate: false } } },
-    { userId: 2, author: { isPrivate: false, profile: { isPrivate: true } } },
-    { userId: 2, isPrivate: true },
-  ]) {
-    configure([post(1, overrides)], { canView: true });
-    await assert.rejects(
-      createShare({ sourcePostId: 1, userId: 9, groupId: null }),
-      (err) => err instanceof AppError && err.statusCode === 403 && /private profiles or groups/i.test(err.message),
-    );
-  }
+test("11. rejects sharing from private profiles or Only-Me posts even when viewable by author or accepted friend", async () => {
+  configure([post(1, { userId: 2, author: { profile: { isPrivate: true } } })], {
+    canView: true,
+  });
+  await assert.rejects(
+    createShare({ sourcePostId: 1, userId: 9, groupId: null }),
+    (err) => err instanceof AppError && err.statusCode === 403 && /private profiles or groups/i.test(err.message),
+  );
+
+  configure([post(1, { userId: 2, isPrivate: true })], { canView: true });
+  await assert.rejects(
+    createShare({ sourcePostId: 1, userId: 9, groupId: null }),
+    (err) => err instanceof AppError && err.statusCode === 403 && /not allowed to view/i.test(err.message),
+  );
+  await assert.rejects(
+    createShare({ sourcePostId: 1, userId: 2, groupId: null }),
+    (err) => err instanceof AppError && err.statusCode === 403 && /private profiles or groups/i.test(err.message),
+  );
 
   configure([
-    post(1, { userId: 2, author: { isPrivate: false, profile: { isPrivate: true } } }),
+    post(1, { userId: 2, author: { profile: { isPrivate: true } } }),
     post(2, { userId: 3, type: PostType.shared, parentPostId: 1, sharedFromPostId: null }),
   ], { canView: true });
   await assert.rejects(

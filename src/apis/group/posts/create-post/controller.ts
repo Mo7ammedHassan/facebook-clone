@@ -1,45 +1,65 @@
 import { CreatePostDTO } from "./types";
 import { Request, Response } from "express";
+import { rm } from "node:fs/promises";
 import { catchError } from "../../../../utils/catch-error";
 import createPostService from "./service";
 import { randomBytes } from "node:crypto";
+
+const cleanupFiles = async (files?: Express.Multer.File[]) => {
+  if (files && files.length > 0) {
+    await Promise.all(files.map((file) => rm(file.path, { force: true })));
+  }
+};
+
 const createPostController = catchError(
   async (req: Request<any, any, CreatePostDTO>, res: Response) => {
     const userId = req.user.id;
-    const groupId = +req.params.groupId;
-    const { content } = req.body;
-    if (!groupId) {
-      res.status(400).json({
+    const files = req.files as Express.Multer.File[] | undefined;
+    const groupId = Number(req.params.groupId);
+
+    if (!Number.isInteger(groupId) || groupId <= 0) {
+      await cleanupFiles(files);
+      return res.status(400).json({
         success: false,
-        message: "Group id is required",
+        message: "A valid group ID is required",
       });
     }
 
-    if (!content) {
-      res.status(400).json({
+    const { content } = (req.body ?? {}) as unknown as Record<string, unknown>;
+    if (content !== undefined && typeof content !== "string") {
+      await cleanupFiles(files);
+      return res.status(400).json({
         success: false,
-        message: "Content is required",
+        message: "Content must be a string",
       });
     }
-    const files = req.files as any;
+
+    const normalizedContent = typeof content === "string" ? content.trim() : "";
+    if (!normalizedContent && (!files || files.length === 0)) {
+      return res.status(400).json({
+        success: false,
+        message: "Post content or at least one image is required",
+      });
+    }
+
     let images;
     if (files && files.length > 0) {
-      images = files.map((file: any) => ({
-        publicId: `local-${Date.now()}-${file.orderIndex}-${randomBytes(8).toString("hex")}`,
+      images = files.map((file, index: number) => ({
+        publicId: `local-${Date.now()}-${index}-${randomBytes(8).toString("hex")}`,
         fileName: file.originalname,
         filePath: file.path,
-        orderIndex: file.orderIndex,
+        orderIndex: index,
       }));
     }
     const postData: CreatePostDTO = {
       userId,
-      content: content || undefined,
-      groupId: Number(groupId),
+      content: normalizedContent || undefined,
+      groupId,
       images,
     };
     const newPost = await createPostService(postData);
 
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
       message: "Post created successfully",
       data: newPost,
