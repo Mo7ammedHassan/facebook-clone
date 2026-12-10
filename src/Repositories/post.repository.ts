@@ -64,7 +64,7 @@ const sharePostNodeSelect = {
   group: { select: { isPrivate: true } },
 } as const;
 
-const publicAuthorSelect = {
+export const publicAuthorSelect = {
   id: true,
   name: true,
   username: true,
@@ -72,7 +72,7 @@ const publicAuthorSelect = {
   image: { select: { filePath: true } },
 } as const;
 
-const sharedFromPostSelect = {
+export const sharedFromPostSelect = {
   id: true,
   userId: true,
   commentOnPost: true,
